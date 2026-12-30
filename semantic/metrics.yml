@@ -1,0 +1,119 @@
+# The semantic layer: every business definition, written once.
+# Pitot's screens, Eido and the analysts all ask for metrics by these names.
+# Nothing outside this file writes its own SQL for a business number.
+
+sources:
+  daily:
+    table: core.stock_daily
+    description: Every store x product x day, with sales, closing stock and the stockout correction
+    time_column: date
+    links: [store, product, supplier]
+    files: [sales.xlsx, stock.xlsx]
+  position:
+    table: app.position
+    description: Today's position for every store x product, worked out by Pitot
+    links: [store, product, supplier]
+    files: [sales.xlsx, stock.xlsx, open_orders.xlsx]
+  delivery:
+    table: core.delivery
+    description: Every supplier delivery received in the last 13 weeks
+    time_column: received_date
+    links: [supplier]
+    files: [deliveries.xlsx]
+
+joins:
+  store:    LEFT JOIN core.store store ON store.store_code = f.store_code
+  product:  LEFT JOIN core.product product ON product.sku_code = f.sku_code
+  supplier: LEFT JOIN core.supplier supplier ON supplier.supplier_code = {supplier_key}
+
+dimensions:
+  region:     {label: Region, column: store.region, link: store}
+  cluster:    {label: Cluster, column: store.cluster, link: store}
+  store:      {label: Store, column: store.store_name, link: store}
+  store_code: {label: Store code, column: f.store_code, link: store}
+  category:   {label: Category, column: product.category, link: product}
+  department: {label: Department, column: product.department, link: product}
+  product:    {label: Product, column: product.product_name, link: product}
+  supplier:   {label: Supplier, column: supplier.supplier_name, link: supplier}
+  week:       {label: Week, column: "date_trunc('week', f.{time})", time: true}
+  date:       {label: Date, column: "f.{time}", time: true}
+
+metrics:
+  net_sales:
+    label: Sales
+    description: Money taken at the till, after discounts
+    source: daily
+    sql: sum(f.net_sales)
+    format: rupees
+  units_sold:
+    label: Units sold
+    description: Units sold at the till
+    source: daily
+    sql: sum(f.units)
+    format: number
+  shelves_stocked:
+    label: Shelves stocked
+    description: Share of store x product lines with stock on hand at the end of the day
+    source: daily
+    sql: avg(CASE WHEN f.on_hand > 0 THEN 1.0 ELSE 0.0 END)
+    format: percent
+  stockout_days:
+    label: Out-of-stock days
+    description: Store x product days with no stock and no sales
+    source: daily
+    sql: sum(CASE WHEN f.in_stock THEN 0 ELSE 1 END)
+    format: number
+  hidden_demand_units:
+    label: Demand hidden by empty shelves
+    description: Units customers likely wanted on out-of-stock days, from the stockout correction
+    source: daily
+    sql: sum(CASE WHEN f.in_stock THEN 0 ELSE f.corrected_units END)
+    format: number
+  stock_value:
+    label: Stock held
+    description: Stock on hand today, at cost
+    source: position
+    sql: sum(f.stock_value)
+    format: rupees
+  days_of_stock:
+    label: Days of stock
+    description: Stock on hand divided by expected daily sales
+    source: position
+    sql: sum(f.on_hand) / nullif(sum(f.forecast_daily), 0)
+    format: days
+  sales_at_risk:
+    label: Sales at risk
+    description: Expected sales lost before the next supplier delivery if nothing is done
+    source: position
+    sql: sum(f.sales_at_risk)
+    format: rupees
+  excess_stock_value:
+    label: Money stuck in extra stock
+    description: Stock above 45 days of expected sales, at cost
+    source: position
+    sql: sum(f.excess_value)
+    format: rupees
+  lines_running_out:
+    label: Lines running out
+    description: Store x product lines that run out before the next delivery can land
+    source: position
+    sql: sum(CASE WHEN f.runs_out_before_delivery THEN 1 ELSE 0 END)
+    format: number
+  supplier_on_time:
+    label: Delivered on time
+    description: Share of deliveries that arrived on or before the promised date
+    source: delivery
+    sql: avg(CASE WHEN f.on_time THEN 1.0 ELSE 0.0 END)
+    format: percent
+  supplier_in_full:
+    label: Delivered in full
+    description: Share of deliveries with at least 95% of the ordered quantity
+    source: delivery
+    sql: avg(CASE WHEN f.in_full THEN 1.0 ELSE 0.0 END)
+    format: percent
+  delivery_days:
+    label: Real delivery time
+    description: Average days from order to delivery
+    source: delivery
+    sql: avg(f.lead_days)
+    format: days
