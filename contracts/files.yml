@@ -1,0 +1,185 @@
+# What each Excel file in inbox/ must look like.
+# The loader checks every file against this before anything else runs.
+# Types: text, int, number, date.  required: blank values are not allowed.
+# key: the columns that identify one row; duplicates are reported.
+
+stores:
+  file: stores.xlsx
+  key: [store_code]
+  columns:
+    store_code: {type: text, required: true}
+    store_name: {type: text, required: true}
+    region:     {type: text, required: true}
+    cluster:    {type: text}
+    state:      {type: text}
+    opens:      {type: int, min: 0}     # optional: opening hour, 24-hour clock (Crew)
+    closes:     {type: int, min: 1}     # optional: closing hour
+
+products:
+  file: products.xlsx
+  key: [sku_code]
+  columns:
+    sku_code:        {type: text, required: true}
+    product_name:    {type: text, required: true}
+    category:        {type: text, required: true}
+    department:      {type: text}            # optional: a group of categories; blank means the category itself
+    supplier_code:   {type: text, required: true}
+    unit_cost:       {type: number, required: true, min: 0}
+    price:           {type: number, required: true, min: 0}
+    case_size:       {type: int, min: 1}
+    shelf_life_days: {type: int, min: 1}
+    barcode:         {type: text}
+
+suppliers:
+  file: suppliers.xlsx
+  key: [supplier_code]
+  columns:
+    supplier_code:      {type: text, required: true}
+    supplier_name:      {type: text, required: true}
+    promised_lead_days: {type: int, required: true, min: 0}
+    min_order_value:    {type: number, min: 0}
+
+sales:
+  file: sales.xlsx
+  key: [date, store_code, sku_code]
+  columns:
+    date:       {type: date, required: true}
+    store_code: {type: text, required: true}
+    sku_code:   {type: text, required: true}
+    units:      {type: int, required: true, min: 0}
+    net_sales:  {type: number, min: 0}
+
+stock:
+  file: stock.xlsx
+  key: [date, store_code, sku_code]
+  every_store_on_latest_date: true
+  columns:
+    date:          {type: date, required: true}
+    store_code:    {type: text, required: true}
+    sku_code:      {type: text, required: true}
+    closing_stock: {type: int, required: true, min: 0, below_min: set_zero}
+
+deliveries:
+  file: deliveries.xlsx
+  key: [po_number]
+  columns:
+    po_number:     {type: text, required: true}
+    supplier_code: {type: text, required: true}
+    order_date:    {type: date, required: true}
+    promised_date: {type: date, required: true}
+    received_date: {type: date}
+    qty_ordered:   {type: int, min: 0}
+    qty_received:  {type: int, min: 0}
+
+open_orders:
+  file: open_orders.xlsx
+  key: [po_number, store_code, sku_code]
+  columns:
+    po_number:     {type: text, required: true}
+    supplier_code: {type: text, required: true}
+    store_code:    {type: text, required: true}
+    sku_code:      {type: text, required: true}
+    qty:           {type: int, required: true, min: 0}
+    order_date:    {type: date}
+    expected_date: {type: date}
+
+# Crew: store staffing. These files are optional; without them Crew stays off.
+bills:
+  file: bills.xlsx
+  optional: true
+  key: [date, store_code, hour]
+  columns:
+    date:       {type: date, required: true}
+    store_code: {type: text, required: true}
+    hour:       {type: int, required: true, min: 0}     # 13 means 1 pm to 2 pm
+    bills:      {type: int, required: true, min: 0}     # customers served: bills at the till
+
+staff:
+  file: staff.xlsx
+  optional: true
+  key: [staff_id]
+  columns:
+    staff_id:       {type: text, required: true}
+    name:           {type: text, required: true}
+    role:           {type: text, required: true}        # pharmacist, store assistant or cashier
+    home_store:     {type: text, required: true}
+    contract_hours: {type: number, required: true, min: 0}   # paid hours a week; part-timers are paid by the hour up to this
+    usual_hours:    {type: number, min: 0}              # part-timers: hours they usually get
+    part_time:      {type: text}                        # yes or no
+    hourly_rate:    {type: number, required: true, min: 0}
+    skills:         {type: text}                        # comma separated: billing, keys, receiving, beauty
+    days_off:       {type: text}                        # days they never work: "Thu" or "Sat,Sun"
+    weekends_last4: {type: int, min: 0}                 # weekends worked in the last 4, for fairness
+
+leave:
+  file: leave.xlsx
+  optional: true
+  key: [staff_id, start_date]
+  columns:
+    staff_id:   {type: text, required: true}
+    start_date: {type: date, required: true}
+    end_date:   {type: date, required: true}
+    status:     {type: text, required: true}            # approved or requested
+    reason:     {type: text}
+
+# ---------- Compass: assortment and shelf space ----------
+catalogue:
+  file: catalogue.xlsx
+  optional: true
+  key: [sku_code]
+  columns:
+    sku_code:      {type: text, required: true}
+    product_name:  {type: text, required: true}
+    category:      {type: text, required: true}
+    department:    {type: text}
+    need_state:    {type: text, required: true}     # what the shopper buys it for: products in one need-state can stand in for each other
+    brand:         {type: text, required: true}
+    pack_size:     {type: text}                     # small, regular or large
+    price_tier:    {type: text}                     # value, mainstream or premium
+    own_brand:     {type: text}                     # yes or no
+    supplier_code: {type: text}
+    price:         {type: number, required: true, min: 0}
+    unit_cost:     {type: number, required: true, min: 0}
+    launch_date:   {type: date}
+    must_carry:    {type: text}                     # yes: every store keeps it
+
+store_range:
+  file: range.xlsx
+  optional: true
+  key: [store_code, sku_code]
+  columns:
+    store_code:   {type: text, required: true}
+    sku_code:     {type: text, required: true}
+    facings:      {type: int, required: true, min: 1}    # product fronts on the shelf
+    listed_since: {type: date}
+
+space:
+  file: space.xlsx
+  optional: true
+  key: [store_code, category]
+  columns:
+    store_code: {type: text, required: true}
+    category:   {type: text, required: true}
+    facings:    {type: int, required: true, min: 0}      # how many product fronts the category's shelves hold
+
+weekly_sales:
+  file: weekly_sales.xlsx
+  optional: true
+  key: [week_ending, store_code, sku_code]
+  columns:
+    week_ending: {type: date, required: true}
+    store_code:  {type: text, required: true}
+    sku_code:    {type: text, required: true}
+    units:       {type: number, required: true, min: 0}
+    sales_value: {type: number, required: true, min: 0}
+
+range_changes:
+  file: range_changes.xlsx
+  optional: true
+  key: [change_date, store_code, sku_code]
+  columns:
+    change_date: {type: date, required: true}
+    store_code:  {type: text, required: true}
+    sku_code:    {type: text, required: true}
+    change:      {type: text, required: true}            # added or dropped
+    reason:      {type: text}

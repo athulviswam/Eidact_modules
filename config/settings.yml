@@ -1,0 +1,103 @@
+# The starting settings for a new client. Each client gets its own copy,
+# stored with the client in the database, so one client's limits never
+# affect another's.
+
+planning:
+  forecast_days: 28           # history used for the daily forecast
+  recent_days: 14             # recent history, weighted more so spikes show up
+  recent_weight: 0.6
+  review_days: 7              # how often each product is ordered
+  max_cover_days: 45          # more than this is "too much stock"
+  service_target:             # how often the shelf should have stock, by sales class
+    A: 0.98                   # top sellers, 80% of sales value
+    B: 0.97                   # next 15%
+    C: 0.95                   # long tail
+  transfer_days: 2            # a store-to-store move arrives in this many days
+  transfer_cost_per_unit: 5   # rupees, van and handling
+  min_transfer_units: 6
+  spike_ratio: 1.3            # recent sales this much above usual = ask the planner
+
+finance:
+  gross_margin: 0.30
+  holding_cost_per_year: 0.18
+  monthly_buying_budget: 15000000   # rupees; Orders shows what's left this month
+
+# Routine reorders that Pitot may send without a person, if all of these hold.
+auto_order:
+  enabled: true
+  max_line_value: 50000
+  min_supplier_on_time: 0.80
+  skip_if_runs_out_before_delivery: true
+
+# Who can do what. approve_limit is in rupees, per play.
+roles:
+  planner:
+    label: Planner
+    approve_limit: 500000
+    can: [view_network, approve, reject, escalate, answer_questions, explore, view_data_health]
+  manager:
+    label: Head of supply
+    approve_limit: 2500000
+    can: [view_network, approve, reject, answer_questions, explore, view_data_health, view_team, view_all_audit, view_rules, upload_data]
+  store_manager:
+    label: Store manager
+    approve_limit: 0
+    can: [view_own_store, complete_tasks]
+  viewer:
+    label: Viewer (read only)
+    approve_limit: 0
+    can: [view_network, explore, view_all_audit, view_data_health, view_rules]
+  admin:
+    label: Admin
+    approve_limit: 0
+    can: [view_network, explore, view_all_audit, view_data_health, view_rules, view_team, manage_users, upload_data]
+
+# Rules every approval follows, whatever the role.
+approval_rules:
+  reason_required_to_reject: true
+  note_required_to_escalate: true
+  escalator_cannot_approve: true     # whoever sent it up cannot also approve it
+
+# Crew: store staffing. Hours are 24-hour clock; money in rupees.
+crew:
+  open_hour: 8                  # when stores open, unless stores.xlsx says otherwise
+  close_hour: 23
+  customers_per_person: 35      # customers an hour one person serves at the counter
+  min_people_open: 2            # never fewer people in the store while it's open
+  pharmacist_always: true       # a pharmacist on duty every open hour
+  max_hours_week: 48
+  max_days_week: 6
+  min_rest_hours: 11            # between the end of one shift and the start of the next
+  shift_hours: 8                # a full-time shift
+  part_shift_hours: 5           # a part-time shift
+  overtime_multiplier: 1.5
+  agency_rate_per_hour: 270
+  agency_pharmacist_rate_per_hour: 450
+  lend_travel_cost: 300         # per person per day lent to another store
+  recent_weight: 0.6            # the last 2 weeks count this much in the forecast of customers
+  min_gap_hours: 4              # smaller gaps go to the store manager, not to a decision
+  min_fix_hours: 3              # a fix must fill at least this many hours to be worth a decision
+  approve_limits:               # extra pay a person may approve per decision
+    planner: 5000
+    manager: 50000
+
+# Compass: assortment and shelf space. Money in rupees.
+compass:
+  recent_weeks: 13              # sales rate from the last 13 weeks a line was on the shelf
+  store_groups: 4               # Compass groups stores by what their shoppers buy
+  transfer_max: 0.8             # at most this share of a dropped line's sales moves to the lines left
+  transfer_speed: 0.9           # how fast transfer rises with close substitutes on the shelf
+  space_effect: 0.15            # sales rise with facings ^ 0.15
+  new_line_weeks: 12            # lines launched or listed in the last 12 weeks are left alone
+  keep_per_need_state: 1        # every need-state keeps at least this many lines in a store
+  min_group_stores: 2           # a gap: a line carried in at least 2 stores like this one
+  add_facings: 2                # facings a newly added line gets
+  add_confidence: 0.8           # a new line is counted at 80% of what it sells in stores like this until proven
+  drop_below_index: 0.85        # only lines selling under 0.85x what they do in stores like this are dropped
+  max_drops: 3                  # per store and category in one review
+  max_adds: 3
+  min_gain_week: 150            # a change must add at least this much margin a week
+  min_plan_gain_year: 20000     # a range plan is worth a review above this
+  approve_limits:               # a year's sales of the lines a plan drops
+    planner: 150000
+    manager: 1500000

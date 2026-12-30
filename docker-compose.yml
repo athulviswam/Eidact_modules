@@ -1,0 +1,66 @@
+# Eidact on one server: Postgres, the web app, the worker, and (optionally)
+# a Cloudflare Tunnel that gives it a public HTTPS address with no open ports.
+#
+#   cp .env.example .env        then fill it in
+#   docker compose up -d --build                      app on http://127.0.0.1:8000 only
+#   docker compose --profile tunnel up -d --build     plus the public address
+
+x-app: &app
+  image: eidact:latest
+  restart: unless-stopped
+  environment:
+    DATABASE_URL: postgresql://eidact:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/eidact
+    EIDACT_ENV: ${EIDACT_ENV:-production}
+    EIDACT_SEED_DEMO: ${EIDACT_SEED_DEMO:-0}
+    EIDACT_SHOW_DEMO_LOGINS: ${EIDACT_SHOW_DEMO_LOGINS:-0}
+    EIDACT_SECURE_COOKIES: ${EIDACT_SECURE_COOKIES:-1}
+    EIDACT_NIGHTLY_AT: ${EIDACT_NIGHTLY_AT:-02:30}
+    EIDACT_TIMEZONE: ${EIDACT_TIMEZONE:-Asia/Kolkata}
+  volumes:
+    - appdata:/data              # each client's files and analytics database
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: eidact
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: eidact
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U eidact -d eidact"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # No ports: only the app and the worker can reach the database.
+
+  app:
+    <<: *app
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"     # reachable from the server itself only, never the internet
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "eidact.worker"]
+    healthcheck:
+      disable: true
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on:
+      - app
+    profiles: ["tunnel"]
+
+volumes:
+  pgdata:
+  appdata:
